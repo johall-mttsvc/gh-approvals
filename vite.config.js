@@ -8,6 +8,9 @@ const { SSL_CRT_FILE, SSL_KEY_FILE } = process.env;
 export default defineConfig({
   plugins: [react()],
   base: "/gh-approvals/",
+  define: {
+    __APP_VERSION__: JSON.stringify(JSON.parse(fs.readFileSync("./package.json", "utf8")).version),
+  },
   esbuild: {
     tsconfigRaw: fs.readFileSync("./tsconfig.app.json"),
   },
