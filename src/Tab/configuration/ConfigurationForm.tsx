@@ -1,11 +1,13 @@
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { pages } from "@microsoft/teams-js";
 import { Alert, Button, Group, Stack, Text, TextInput, Title } from "@mantine/core";
 
 import { FullScreen } from "../components/FullScreen";
-import { ConfigDiagnostics, describeError, recordSaveDiagnostic } from "./ConfigDiagnostics";
 import { useTeamsContext } from "../teams/TeamsContextProvider";
-import { buildConfiguredUrl, type TabConfiguration } from "./params";
+import { buildContentUrl, type TabConfiguration } from "./params";
+
+const TAB_ENTITY_ID = "gh-approvals";
+const TAB_NAME = "GH Approvals";
 
 const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const GUID_PLACEHOLDER = "00000000-0000-0000-0000-000000000000";
@@ -48,6 +50,11 @@ const withButton = (button: ReactNode) => (input: ReactNode) => (
   </Group>
 );
 
+/**
+ * Body of the Teams tab settings dialog. Teams' own Save button is enabled
+ * via setValidityState and triggers the save handler, which writes the
+ * config into the tab's contentUrl.
+ */
 export function ConfigurationForm({ initial }: { initial: TabConfiguration }) {
   const { context } = useTeamsContext();
   const teamSiteUrl = context.sharePointSite?.teamSiteUrl ?? "";
@@ -58,62 +65,62 @@ export function ConfigurationForm({ initial }: { initial: TabConfiguration }) {
     siteId: initial.siteId,
     webId: initial.webId,
   }));
-  const [submitted, setSubmitted] = useState(false);
+  const [touched, setTouched] = useState<Partial<Record<keyof FormValues, boolean>>>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string>();
 
-  const errors = submitted ? validate(values) : {};
+  const allErrors = validate(values);
+  const isValid = Object.keys(allErrors).length === 0;
+  const showError = (key: keyof FormValues) => (touched[key] || values[key] ? allErrors[key] : undefined);
   const site = parseSiteUrl(values.spSite);
   const spHost = site?.hostname ?? "";
 
+  // The save handler is registered once; read the latest values through a ref.
+  const valuesRef = useRef(values);
+  valuesRef.current = values;
+
+  useEffect(() => {
+    pages.config.setValidityState(isValid);
+  }, [isValid]);
+
+  useEffect(() => {
+    pages.config.registerOnSaveHandler((saveEvent) => {
+      const current = valuesRef.current;
+      const currentSite = parseSiteUrl(current.spSite);
+      if (!currentSite || Object.keys(validate(current)).length > 0) {
+        saveEvent.notifyFailure("Fix the highlighted settings first.");
+        return;
+      }
+
+      const contentUrl = buildContentUrl({
+        clientId: current.clientId,
+        spHost: currentSite.hostname,
+        siteId: current.siteId,
+        webId: current.webId,
+      });
+
+      setSaving(true);
+      setSaveError(undefined);
+      pages.config
+        .setConfig({ entityId: TAB_ENTITY_ID, suggestedDisplayName: TAB_NAME, contentUrl, websiteUrl: contentUrl })
+        .then(() => saveEvent.notifySuccess())
+        .catch((err) => {
+          const message = err instanceof Error ? err.message : String(err);
+          setSaveError(message);
+          setSaving(false);
+          saveEvent.notifyFailure(message);
+        });
+    });
+  }, []);
+
   const set = (key: keyof FormValues) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setValues((v) => ({ ...v, [key]: e.currentTarget.value }));
+  const touch = (key: keyof FormValues) => () => setTouched((t) => ({ ...t, [key]: true }));
 
   /** Opens {SharePoint Site}/_api/{site|web}/id so the user can copy the GUID. */
   const checkInBrowser = (kind: "site" | "web") => {
     if (site) window.open(`${siteBase(site)}/_api/${kind}/id`, "_blank", "noopener,noreferrer");
   };
-
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    setSubmitted(true);
-    if (Object.keys(validate(values)).length > 0 || !site) return;
-
-    setSaving(true);
-    setSaveError(undefined);
-    try {
-      const contentUrl = buildConfiguredUrl({
-        clientId: values.clientId,
-        spHost: site.hostname,
-        siteId: values.siteId,
-        webId: values.webId,
-      });
-
-      // Static tabs only honor contentUrl/websiteUrl changes; Teams persists
-      // them for this tab instance so every future load gets the params.
-      try {
-        await pages.config.setConfig({ contentUrl, websiteUrl: contentUrl });
-      } catch (err) {
-        recordSaveDiagnostic({ at: new Date().toISOString(), sentContentUrl: contentUrl, setConfig: { error: describeError(err) } });
-        throw err;
-      }
-
-      // Record what Teams reports right after saving (shown under Diagnostics).
-      let readBack: unknown;
-      try {
-        readBack = await pages.getConfig();
-      } catch (err) {
-        readBack = { error: describeError(err) };
-      }
-      recordSaveDiagnostic({ at: new Date().toISOString(), sentContentUrl: contentUrl, setConfig: "resolved", readBack });
-
-      // Teams doesn't reload the frame itself; navigate to the saved URL.
-      window.location.replace(contentUrl);
-    } catch (err) {
-      setSaveError(describeError(err));
-      setSaving(false);
-    }
-  }
 
   const checkButton = (kind: "site" | "web") => (
     <Button variant="default" disabled={!site} onClick={() => checkInBrowser(kind)}>
@@ -123,13 +130,12 @@ export function ConfigurationForm({ initial }: { initial: TabConfiguration }) {
 
   return (
     <FullScreen>
-      <form onSubmit={handleSubmit} style={{ width: "100%" }} noValidate>
-        {/* Native fieldset disables every input/button inside while saving */}
-        <fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+      {/* Native fieldset disables every input/button inside while saving */}
+      <fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, width: "100%" }}>
         <Stack gap="md" ta="left">
           <Stack gap={4} ta="center">
-            <Title order={3}>Set up GH Approvals</Title>
-            <Text c="dimmed">This tab needs a few settings before it can be used.</Text>
+            <Title order={3}>Set up {TAB_NAME}</Title>
+            <Text c="dimmed">Fill in these settings, then select Save.</Text>
           </Stack>
 
           {saveError && (
@@ -144,7 +150,8 @@ export function ConfigurationForm({ initial }: { initial: TabConfiguration }) {
             required
             value={values.clientId}
             onChange={set("clientId")}
-            error={errors.clientId}
+            onBlur={touch("clientId")}
+            error={showError("clientId")}
           />
 
           <TextInput
@@ -153,7 +160,8 @@ export function ConfigurationForm({ initial }: { initial: TabConfiguration }) {
             required
             value={values.spSite}
             onChange={set("spSite")}
-            error={errors.spSite}
+            onBlur={touch("spSite")}
+            error={showError("spSite")}
             inputContainer={withButton(
               <Button
                 variant="default"
@@ -173,7 +181,8 @@ export function ConfigurationForm({ initial }: { initial: TabConfiguration }) {
             required
             value={values.siteId}
             onChange={set("siteId")}
-            error={errors.siteId}
+            onBlur={touch("siteId")}
+            error={showError("siteId")}
             inputContainer={withButton(checkButton("site"))}
           />
 
@@ -183,18 +192,12 @@ export function ConfigurationForm({ initial }: { initial: TabConfiguration }) {
             required
             value={values.webId}
             onChange={set("webId")}
-            error={errors.webId}
+            onBlur={touch("webId")}
+            error={showError("webId")}
             inputContainer={withButton(checkButton("web"))}
           />
-
-          {/* `loading` swaps the label for a spinner and disables the button */}
-          <Button type="submit" loading={saving} disabled={saving}>
-            Save
-          </Button>
         </Stack>
-        </fieldset>
-      </form>
-      <ConfigDiagnostics />
+      </fieldset>
     </FullScreen>
   );
 }

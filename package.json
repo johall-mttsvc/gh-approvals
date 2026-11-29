@@ -1,6 +1,6 @@
 {
     "name": "ecpimsdghapprovals",
-    "version": "0.1.2",
+    "version": "0.2.0",
     "private": true,
     "dependencies": {
         "@azure/msal-browser": "^5.30.0",
@@ -9,6 +9,7 @@
         "@microsoft/teams-js": "^2.0.0",
         "react": "^19.0.0",
         "react-dom": "^19.0.0",
+        "react-router": "^8.5.3",
         "zustand": "^5.1.0"
     },
     "devDependencies": {
