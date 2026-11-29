@@ -1,0 +1,45 @@
+{
+	"$schema": "https://developer.microsoft.com/en-us/json-schemas/teams/v1.30/MicrosoftTeams.schema.json",
+	"version": "1.0.0",
+	"manifestVersion": "1.30",
+	"id": "${{TEAMS_APP_ID}}",
+	"name": {
+		"short": "ecpi-msd gh-approvals"
+	},
+	"developer": {
+		"name": "johall-mttsvc",
+		"websiteUrl": "https://github.com/johall-mttsvc/gh-approvals",
+		"privacyUrl": "https://github.com/johall-mttsvc/gh-approvals/wiki/Privacy",
+		"termsOfUseUrl": "https://github.com/johall-mttsvc/gh-approvals/wiki/Terms-of-Use"
+	},
+	"description": {
+		"short": "Short description",
+		"full": "Full description"
+	},
+	"icons": {
+		"outline": "outline.png",
+		"color": "color.png"
+	},
+	"accentColor": "#0099ff",
+	"validDomains": [
+		"${{TAB_DOMAIN}}"
+	],
+	"staticTabs": [
+		{
+			"entityId": "gh-approvals",
+			"name": "GH Approvals",
+			"contentUrl": "${{TAB_ENDPOINT}}",
+			"websiteUrl": "${{TAB_ENDPOINT}}",
+			"scopes": [
+				"team"
+			],
+			"context": [
+				"channelTab"
+			]
+		}
+	],
+	"permissions": [
+		"identity"
+	],
+	"supportsChannelFeatures": "tier1"
+}
