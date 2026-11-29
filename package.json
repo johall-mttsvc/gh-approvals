@@ -1,6 +1,6 @@
 {
     "name": "ecpimsdghapprovals",
-    "version": "0.4.1",
+    "version": "0.4.2",
     "private": true,
     "dependencies": {
         "@azure/msal-browser": "^5.30.0",
