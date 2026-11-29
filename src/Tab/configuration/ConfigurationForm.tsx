@@ -3,6 +3,7 @@ import { pages } from "@microsoft/teams-js";
 import { Alert, Button, Group, Stack, Text, TextInput, Title } from "@mantine/core";
 
 import { FullScreen } from "../components/FullScreen";
+import { ConfigDiagnostics, describeError, recordSaveDiagnostic } from "./ConfigDiagnostics";
 import { useTeamsContext } from "../teams/TeamsContextProvider";
 import { buildConfiguredUrl, type TabConfiguration } from "./params";
 
@@ -90,12 +91,26 @@ export function ConfigurationForm({ initial }: { initial: TabConfiguration }) {
 
       // Static tabs only honor contentUrl/websiteUrl changes; Teams persists
       // them for this tab instance so every future load gets the params.
-      await pages.config.setConfig({ contentUrl, websiteUrl: contentUrl });
+      try {
+        await pages.config.setConfig({ contentUrl, websiteUrl: contentUrl });
+      } catch (err) {
+        recordSaveDiagnostic({ at: new Date().toISOString(), sentContentUrl: contentUrl, setConfig: { error: describeError(err) } });
+        throw err;
+      }
+
+      // Record what Teams reports right after saving (shown under Diagnostics).
+      let readBack: unknown;
+      try {
+        readBack = await pages.getConfig();
+      } catch (err) {
+        readBack = { error: describeError(err) };
+      }
+      recordSaveDiagnostic({ at: new Date().toISOString(), sentContentUrl: contentUrl, setConfig: "resolved", readBack });
 
       // Teams doesn't reload the frame itself; navigate to the saved URL.
       window.location.replace(contentUrl);
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : String(err));
+      setSaveError(describeError(err));
       setSaving(false);
     }
   }
@@ -179,6 +194,7 @@ export function ConfigurationForm({ initial }: { initial: TabConfiguration }) {
         </Stack>
         </fieldset>
       </form>
+      <ConfigDiagnostics />
     </FullScreen>
   );
 }
