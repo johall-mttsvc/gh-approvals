@@ -1,6 +1,7 @@
 import { Box, Center, Group, Loader, NavLink, ScrollArea, Stack, Text, Title } from "@mantine/core";
 
 import { ApprovalForm } from "../trays/ApprovalForm";
+import { SignalingDetails } from "../trays/SignalingDetails";
 import { useTrayClient } from "../trays/TrayClientProvider";
 import { useTrayConnection } from "../trays/useTrayConnection";
 
@@ -45,9 +46,12 @@ export function MainContent() {
               );
             })}
             {clientError && (
-              <Text size="xs" c="red" px="xs">
-                {clientError}
-              </Text>
+              <>
+                <Text size="xs" c="red" px="xs">
+                  {clientError}
+                </Text>
+                <SignalingDetails />
+              </>
             )}
           </Stack>
         </ScrollArea>
