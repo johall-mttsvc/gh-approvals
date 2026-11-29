@@ -1,22 +1,38 @@
 import type { app } from "@microsoft/teams-js";
 
-import type { AppState } from "../state/appState";
+import { isFolderType, type AppState, type FolderType } from "../state/appState";
 
 /** App state keys that make up the tab's configuration, stored as hash-route search params in the tab's contentUrl. */
-export const CONFIG_KEYS = ["clientId", "spHost", "siteId", "webId"] as const satisfies readonly (keyof AppState)[];
+export const CONFIG_KEYS = ["clientId", "type", "driveId", "spHost", "siteId", "webId"] as const satisfies readonly (keyof AppState)[];
 
 export type TabConfiguration = Pick<AppState, (typeof CONFIG_KEYS)[number]>;
 
-export const EMPTY_CONFIG: TabConfiguration = { clientId: "", spHost: "", siteId: "", webId: "" };
+export const EMPTY_CONFIG: TabConfiguration = { clientId: "", type: "site", driveId: "", spHost: "", siteId: "", webId: "" };
 
-export const isComplete = (config: TabConfiguration) => CONFIG_KEYS.every((key) => config[key].trim() !== "");
+/** The keys each folder type needs besides clientId and type. */
+export const KEYS_FOR_TYPE: Record<FolderType, readonly (keyof TabConfiguration)[]> = {
+  personal: [],
+  drive: ["driveId"],
+  site: ["spHost", "siteId", "webId"],
+};
+
+const keysFor = (type: FolderType) => ["clientId", ...KEYS_FOR_TYPE[type]] as const;
+
+export const isComplete = (config: TabConfiguration) => keysFor(config.type).every((key) => config[key].trim() !== "");
 
 export function readConfig(params: URLSearchParams): Partial<TabConfiguration> {
   const config: Partial<TabConfiguration> = {};
   for (const key of CONFIG_KEYS) {
     const value = params.get(key)?.trim();
-    if (value) config[key] = value;
+    if (!value) continue;
+    if (key === "type") {
+      if (isFolderType(value)) config.type = value;
+    } else {
+      config[key] = value;
+    }
   }
+  // Tabs saved before "type" existed were always site-based.
+  if (!config.type && config.spHost) config.type = "site";
   return config;
 }
 
@@ -31,10 +47,11 @@ export function readConfigFromHashUrl(url: string): Partial<TabConfiguration> {
   }
 }
 
-/** contentUrl for the tab: this page's origin + path, with the config on the root hash route. */
+/** contentUrl for the tab: this page's origin + path, with only the keys its type uses on the root hash route. */
 export function buildContentUrl(config: TabConfiguration): string {
   const params = new URLSearchParams();
-  for (const key of CONFIG_KEYS) params.set(key, config[key].trim());
+  params.set("type", config.type);
+  for (const key of keysFor(config.type)) params.set(key, config[key].trim());
   return `${window.location.origin}${window.location.pathname}#/?${params}`;
 }
 

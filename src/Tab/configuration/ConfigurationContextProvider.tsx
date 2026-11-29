@@ -8,14 +8,23 @@ import { isComplete, readConfig, type TabConfiguration } from "./params";
 
 /**
  * Loads the tab configuration from the hash route's search params
- * (#/?clientId=...&spHost=...&siteId=...&webId=..., written into the tab's
+ * (#/?clientId=...&type=...&{that type's keys}, written into the tab's
  * contentUrl by the #/config settings page) into app state.
  */
 export function ConfigurationContextProvider({ children }: { children: ReactNode }) {
   const [searchParams] = useSearchParams();
   const setAppState = useAppState((s) => s.setAppState);
   const config = useAppState(
-    useShallow((s): TabConfiguration => ({ clientId: s.clientId, spHost: s.spHost, siteId: s.siteId, webId: s.webId }))
+    useShallow(
+      (s): TabConfiguration => ({
+        clientId: s.clientId,
+        type: s.type,
+        driveId: s.driveId,
+        spHost: s.spHost,
+        siteId: s.siteId,
+        webId: s.webId,
+      })
+    )
   );
   const [loaded, setLoaded] = useState(false);
 

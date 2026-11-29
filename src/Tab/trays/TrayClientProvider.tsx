@@ -3,7 +3,7 @@ import { createTrayClient, type Tray, type TrayClient } from "@cmdless/gh-approv
 
 import { useAuth } from "../auth/AuthContextProvider";
 import { FullScreenError } from "../components/FullScreen";
-import { selectGraphSiteId, useAppState } from "../state/appState";
+import { toGraphAppFolder, useAppState } from "../state/appState";
 import { useTeamsContext } from "../teams/TeamsContextProvider";
 
 export interface TrayClientContextValue {
@@ -25,14 +25,16 @@ export function useTrayClient(): TrayClientContextValue {
 }
 
 /**
- * Watches the gh-approvals trays signaling through the team site's Graph app
- * folder (same Entra app and site as the trays), without advertising itself.
+ * Watches the gh-approvals trays signaling through the configured Graph app
+ * folder (personal, drive or site - same Entra app and folder as the trays),
+ * without advertising itself.
  */
 export function TrayClientProvider({ children }: { children: ReactNode }) {
   const { context } = useTeamsContext();
   const { getAccessToken } = useAuth();
   const clientId = useAppState((s) => s.clientId);
-  const siteId = useAppState(selectGraphSiteId);
+  // JSON so the effect only restarts when the folder actually changes
+  const folderKey = useAppState((s) => JSON.stringify(toGraphAppFolder(s)));
 
   const user = context.user?.userPrincipalName ?? "";
   const tenantId = context.user?.tenant?.id ?? "";
@@ -47,7 +49,7 @@ export function TrayClientProvider({ children }: { children: ReactNode }) {
 
     const trayClient = createTrayClient({
       user,
-      provider: { kind: "graph-app-folder", tenantId, clientId, folder: { type: "site", siteId } },
+      provider: { kind: "graph-app-folder", tenantId, clientId, folder: JSON.parse(folderKey) },
       getToken: (retry) => getAccessToken(retry),
       onError: setError,
       onStopped: setStopped,
@@ -63,7 +65,7 @@ export function TrayClientProvider({ children }: { children: ReactNode }) {
       setClient(undefined);
       setTrays([]);
     };
-  }, [user, tenantId, clientId, siteId, getAccessToken]);
+  }, [user, tenantId, clientId, folderKey, getAccessToken]);
 
   if (!user || !tenantId) {
     return <FullScreenError title="Missing Teams user" error="Teams didn't provide your user principal name or tenant." />;

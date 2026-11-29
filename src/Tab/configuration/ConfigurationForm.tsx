@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { pages } from "@microsoft/teams-js";
-import { Alert, Button, Group, Stack, Text, TextInput, Title } from "@mantine/core";
+import { Alert, Button, Group, Select, Stack, Text, TextInput, Title } from "@mantine/core";
 
 import { FullScreen } from "../components/FullScreen";
+import { isFolderType, type FolderType } from "../state/appState";
 import { useTeamsContext } from "../teams/TeamsContextProvider";
 import { buildContentUrl, type TabConfiguration } from "./params";
 
@@ -10,7 +11,15 @@ const TAB_ENTITY_ID = "gh-approvals";
 const TAB_NAME = "GH Approvals";
 
 const GUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+// what rtc-sdk accepts as a Graph id
+const GRAPH_ID_RE = /^[\w.,!~-]+$/;
 const GUID_PLACEHOLDER = "00000000-0000-0000-0000-000000000000";
+
+const FOLDER_TYPE_OPTIONS: { value: FolderType; label: string }[] = [
+  { value: "personal", label: "Personal (each user's own OneDrive)" },
+  { value: "drive", label: "Drive (by drive ID)" },
+  { value: "site", label: "Site (a SharePoint site's default library)" },
+];
 
 type FormValues = Omit<TabConfiguration, "spHost"> & { spSite: string };
 type FormErrors = Partial<Record<keyof FormValues, string>>;
@@ -33,13 +42,30 @@ function parseSiteUrl(value: string): URL | null {
 
 const siteBase = (url: URL) => `${url.origin}${url.pathname}`;
 
+/** Validates clientId plus only the fields the chosen folder type uses. */
 function validate(values: FormValues): FormErrors {
   const errors: FormErrors = {};
   if (!GUID_RE.test(values.clientId.trim())) errors.clientId = "Enter a valid client ID (GUID)";
-  if (!parseSiteUrl(values.spSite)) errors.spSite = "Enter a SharePoint site URL, e.g. https://contoso.sharepoint.com/sites/Team";
-  if (!GUID_RE.test(values.siteId.trim())) errors.siteId = "Enter a valid site ID (GUID)";
-  if (!GUID_RE.test(values.webId.trim())) errors.webId = "Enter a valid web ID (GUID)";
+  if (values.type === "drive" && !GRAPH_ID_RE.test(values.driveId.trim())) errors.driveId = "Enter a Graph drive ID";
+  if (values.type === "site") {
+    if (!parseSiteUrl(values.spSite)) errors.spSite = "Enter a SharePoint site URL, e.g. https://contoso.sharepoint.com/sites/Team";
+    if (!GUID_RE.test(values.siteId.trim())) errors.siteId = "Enter a valid site ID (GUID)";
+    if (!GUID_RE.test(values.webId.trim())) errors.webId = "Enter a valid web ID (GUID)";
+  }
   return errors;
+}
+
+function toConfig(values: FormValues): TabConfiguration | null {
+  const site = parseSiteUrl(values.spSite);
+  if (Object.keys(validate(values)).length > 0) return null;
+  return {
+    clientId: values.clientId,
+    type: values.type,
+    driveId: values.driveId,
+    spHost: site?.hostname ?? "",
+    siteId: values.siteId,
+    webId: values.webId,
+  };
 }
 
 /** Puts a button to the right of a Mantine input while keeping label/error placement. */
@@ -61,6 +87,8 @@ export function ConfigurationForm({ initial }: { initial: TabConfiguration }) {
 
   const [values, setValues] = useState<FormValues>(() => ({
     clientId: initial.clientId,
+    type: initial.type,
+    driveId: initial.driveId,
     spSite: teamSiteUrl || (initial.spHost ? `https://${initial.spHost}` : ""),
     siteId: initial.siteId,
     webId: initial.webId,
@@ -85,20 +113,13 @@ export function ConfigurationForm({ initial }: { initial: TabConfiguration }) {
 
   useEffect(() => {
     pages.config.registerOnSaveHandler((saveEvent) => {
-      const current = valuesRef.current;
-      const currentSite = parseSiteUrl(current.spSite);
-      if (!currentSite || Object.keys(validate(current)).length > 0) {
+      const config = toConfig(valuesRef.current);
+      if (!config) {
         saveEvent.notifyFailure("Fix the highlighted settings first.");
         return;
       }
 
-      const contentUrl = buildContentUrl({
-        clientId: current.clientId,
-        spHost: currentSite.hostname,
-        siteId: current.siteId,
-        webId: current.webId,
-      });
-
+      const contentUrl = buildContentUrl(config);
       setSaving(true);
       setSaveError(undefined);
       pages.config
@@ -159,48 +180,74 @@ export function ConfigurationForm({ initial }: { initial: TabConfiguration }) {
             error={showError("clientId")}
           />
 
-          <TextInput
-            label="SharePoint Site"
-            placeholder="https://contoso.sharepoint.com/sites/Team"
+          <Select
+            label="App folder"
+            description="Where the trays and this tab exchange connection files"
+            data={FOLDER_TYPE_OPTIONS}
+            value={values.type}
+            onChange={(value) => isFolderType(value) && setValues((v) => ({ ...v, type: value }))}
+            allowDeselect={false}
             required
-            value={values.spSite}
-            onChange={set("spSite")}
-            onBlur={touch("spSite")}
-            error={showError("spSite")}
-            inputContainer={withButton(
-              <Button
-                variant="default"
-                disabled={!teamSiteUrl}
-                onClick={() => setValues((v) => ({ ...v, spSite: teamSiteUrl }))}
-              >
-                Auto detect
-              </Button>
-            )}
           />
 
-          <TextInput label="SharePoint host" value={spHost} readOnly variant="filled" />
+          {values.type === "drive" && (
+            <TextInput
+              label="Drive ID"
+              placeholder="b!…"
+              required
+              value={values.driveId}
+              onChange={set("driveId")}
+              onBlur={touch("driveId")}
+              error={showError("driveId")}
+            />
+          )}
 
-          <TextInput
-            label="Site ID"
-            placeholder={GUID_PLACEHOLDER}
-            required
-            value={values.siteId}
-            onChange={set("siteId")}
-            onBlur={touch("siteId")}
-            error={showError("siteId")}
-            inputContainer={withButton(checkButton("site"))}
-          />
+          {values.type === "site" && (
+            <>
+              <TextInput
+                label="SharePoint Site"
+                placeholder="https://contoso.sharepoint.com/sites/Team"
+                required
+                value={values.spSite}
+                onChange={set("spSite")}
+                onBlur={touch("spSite")}
+                error={showError("spSite")}
+                inputContainer={withButton(
+                  <Button
+                    variant="default"
+                    disabled={!teamSiteUrl}
+                    onClick={() => setValues((v) => ({ ...v, spSite: teamSiteUrl }))}
+                  >
+                    Auto detect
+                  </Button>
+                )}
+              />
 
-          <TextInput
-            label="Web ID"
-            placeholder={GUID_PLACEHOLDER}
-            required
-            value={values.webId}
-            onChange={set("webId")}
-            onBlur={touch("webId")}
-            error={showError("webId")}
-            inputContainer={withButton(checkButton("web"))}
-          />
+              <TextInput label="SharePoint host" value={spHost} readOnly variant="filled" />
+
+              <TextInput
+                label="Site ID"
+                placeholder={GUID_PLACEHOLDER}
+                required
+                value={values.siteId}
+                onChange={set("siteId")}
+                onBlur={touch("siteId")}
+                error={showError("siteId")}
+                inputContainer={withButton(checkButton("site"))}
+              />
+
+              <TextInput
+                label="Web ID"
+                placeholder={GUID_PLACEHOLDER}
+                required
+                value={values.webId}
+                onChange={set("webId")}
+                onBlur={touch("webId")}
+                error={showError("webId")}
+                inputContainer={withButton(checkButton("web"))}
+              />
+            </>
+          )}
         </Stack>
       </fieldset>
     </FullScreen>
