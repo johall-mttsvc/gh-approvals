@@ -1,10 +1,10 @@
 {
     "name": "ecpimsdghapprovals",
-    "version": "0.4.3",
+    "version": "0.4.4",
     "private": true,
     "dependencies": {
         "@azure/msal-browser": "^5.30.0",
-        "@cmdless/gh-approvals-protocol": "github:cmdless/electron#gh-approvals-protocol",
+        "@cmdless/gh-approvals": "^0.0.1",
         "@mantine/core": "^9.8.3",
         "@mantine/hooks": "^9.8.3",
         "@microsoft/teams-js": "^2.0.0",

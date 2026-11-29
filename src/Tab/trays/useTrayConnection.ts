@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { TrayConnection } from "@cmdless/gh-approvals-protocol/browser";
+import type { TrayConnection } from "@cmdless/gh-approvals/browser";
 
 import { useTrayClient } from "./TrayClientProvider";
 

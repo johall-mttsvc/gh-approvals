@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
-import { createTrayClient, type Tray, type TrayClient } from "@cmdless/gh-approvals-protocol/browser";
+import { createTrayClient, type Tray, type TrayClient } from "@cmdless/gh-approvals/browser";
 
 import { useAuth } from "../auth/AuthContextProvider";
 import { FullScreenError } from "../components/FullScreen";

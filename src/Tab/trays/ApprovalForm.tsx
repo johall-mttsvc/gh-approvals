@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import type { Choices, Chosen, TrayConnection } from "@cmdless/gh-approvals-protocol/browser";
+import type { Choices, Chosen, TrayConnection } from "@cmdless/gh-approvals/browser";
 import { Alert, Button, Group, Select, Stack, TextInput } from "@mantine/core";
 
 const describe = (error: unknown) => (error instanceof Error ? error.message : String(error));

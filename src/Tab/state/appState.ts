@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { CreateTrayClientOptions } from "@cmdless/gh-approvals-protocol/browser";
+import type { CreateTrayClientOptions } from "@cmdless/gh-approvals/browser";
 
 /** rtc-sdk GraphAppFolder (not re-exported by the protocol package, so derived from its options). */
 type GraphAppFolder = Extract<CreateTrayClientOptions["provider"], { kind: "graph-app-folder" }>["folder"];
