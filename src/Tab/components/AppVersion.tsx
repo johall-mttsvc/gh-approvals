@@ -1,7 +1,23 @@
+import { useEffect, useState } from "react";
 import { Text } from "@mantine/core";
 
-/** package.json version pinned to the bottom center of every screen. */
+const isConfigRoute = () => window.location.hash.startsWith("#/config");
+
+/**
+ * package.json version pinned to the bottom center of every screen except
+ * the #/config settings page, which shows it beside its title instead.
+ */
 export function AppVersion() {
+  const [hidden, setHidden] = useState(isConfigRoute);
+
+  useEffect(() => {
+    const update = () => setHidden(isConfigRoute());
+    window.addEventListener("hashchange", update);
+    return () => window.removeEventListener("hashchange", update);
+  }, []);
+
+  if (hidden) return null;
+
   return (
     <Text
       size="xs"

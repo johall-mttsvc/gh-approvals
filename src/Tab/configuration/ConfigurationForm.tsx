@@ -134,7 +134,12 @@ export function ConfigurationForm({ initial }: { initial: TabConfiguration }) {
       <fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, width: "100%" }}>
         <Stack gap="md" ta="left">
           <Stack gap={4} ta="center">
-            <Title order={3}>Set up {TAB_NAME}</Title>
+            <Title order={3}>
+              Set up {TAB_NAME}{" "}
+              <Text span c="dimmed" size="sm" fw={400}>
+                v{__APP_VERSION__}
+              </Text>
+            </Title>
             <Text c="dimmed">Fill in these settings, then select Save.</Text>
           </Stack>
 
