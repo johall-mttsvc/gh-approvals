@@ -1,7 +1,7 @@
 name: Deploy to GitHub Pages
 
 on:
-  # Deploy by pushing a tag like pages/2026-11-29 or pages/v1
+  # Deploy by pushing pages/<package.json version>, e.g. pages/0.1.0
   push:
     tags: ["pages/*"]
   workflow_dispatch:
@@ -21,6 +21,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Check tag matches package.json version
+        if: github.ref_type == 'tag'
+        run: |
+          expected="pages/$(node -p "require('./package.json').version")"
+          if [ "$GITHUB_REF_NAME" != "$expected" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match package.json version (expected $expected)"
+            exit 1
+          fi
 
       - uses: actions/setup-node@v4
         with:
