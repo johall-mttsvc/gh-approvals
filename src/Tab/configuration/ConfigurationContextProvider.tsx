@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { pages } from "@microsoft/teams-js";
 import { useShallow } from "zustand/react/shallow";
 
 import { FullScreenLoader } from "../components/FullScreen";
@@ -7,11 +8,23 @@ import { useTeamsContext } from "../teams/TeamsContextProvider";
 import { ConfigurationForm } from "./ConfigurationForm";
 import { detectSpHost, isComplete, readConfigFromUrl, type TabConfiguration } from "./params";
 
+/** Config saved by setConfig, read back from Teams in case it loaded the manifest URL instead. */
+async function readConfigFromTeams(): Promise<Partial<TabConfiguration>> {
+  try {
+    const saved = await pages.getConfig();
+    console.info("[config] Teams saved config:", saved);
+    return saved?.contentUrl ? readConfigFromUrl(new URL(saved.contentUrl).search) : {};
+  } catch (error) {
+    console.warn("[config] pages.getConfig failed:", error);
+    return {};
+  }
+}
+
 /**
- * Loads the tab configuration from the URL search params into app state
- * (falling back to the Teams SharePoint site for spHost). If anything is
- * still missing, renders <ConfigurationForm>, which saves it into the tab's
- * contentUrl via pages.config.setConfig.
+ * Loads the tab configuration into app state: first from this page's URL
+ * search params, then from the contentUrl Teams saved for the tab (falling
+ * back to the Teams SharePoint site for spHost). If anything is still
+ * missing, renders <ConfigurationForm>, which saves it via pages.config.setConfig.
  */
 export function ConfigurationContextProvider({ children }: { children: ReactNode }) {
   const { context } = useTeamsContext();
@@ -22,9 +35,22 @@ export function ConfigurationContextProvider({ children }: { children: ReactNode
   const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    const fromUrl = readConfigFromUrl();
-    setAppState({ ...fromUrl, spHost: fromUrl.spHost || detectSpHost(context) });
-    setLoaded(true);
+    let cancelled = false;
+
+    (async () => {
+      console.info("[config] loaded at", window.location.href);
+      let found = readConfigFromUrl();
+      if (!isComplete({ clientId: "", spHost: "", siteId: "", webId: "", ...found })) {
+        found = { ...(await readConfigFromTeams()), ...found };
+      }
+      if (cancelled) return;
+      setAppState({ ...found, spHost: found.spHost || detectSpHost(context) });
+      setLoaded(true);
+    })();
+
+    return () => {
+      cancelled = true;
+    };
   }, [context, setAppState]);
 
   if (!loaded) return <FullScreenLoader />;
