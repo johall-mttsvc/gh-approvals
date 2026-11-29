@@ -17,8 +17,11 @@ export const SCOPES = ["https://graph.microsoft.com/Files.ReadWrite.AppFolder"];
 
 export interface AuthContextValue {
   account: AccountInfo;
-  /** Returns a Graph access token, silently if possible, otherwise via a host-brokered popup. */
-  getAccessToken: () => Promise<string>;
+  /**
+   * Returns a Graph access token, silently if possible, otherwise via a
+   * host-brokered popup. forceRefresh skips the cache (e.g. after a 401).
+   */
+  getAccessToken: (forceRefresh?: boolean) => Promise<string>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -108,9 +111,9 @@ export function AuthContextProvider({ children }: { children: ReactNode }) {
     const { pca, account } = state;
     return {
       account,
-      getAccessToken: async () => {
+      getAccessToken: async (forceRefresh = false) => {
         try {
-          return (await pca.acquireTokenSilent({ scopes: SCOPES, account })).accessToken;
+          return (await pca.acquireTokenSilent({ scopes: SCOPES, account, forceRefresh })).accessToken;
         } catch (error) {
           if (!(error instanceof InteractionRequiredAuthError)) throw error;
           return (await pca.acquireTokenPopup({ scopes: SCOPES, account })).accessToken;

@@ -6,6 +6,7 @@ import { ConfigurationContextProvider } from "./configuration/ConfigurationConte
 import { ConfigurationPage } from "./configuration/ConfigurationPage";
 import { MainContent } from "./pages/MainContent";
 import { TeamsContextProvider } from "./teams/TeamsContextProvider";
+import { TrayClientProvider } from "./trays/TrayClientProvider";
 
 /**
  * Routes (hash-based, so GitHub Pages serves one index.html):
@@ -24,7 +25,9 @@ export default function App() {
               element={
                 <ConfigurationContextProvider>
                   <AuthContextProvider>
-                    <MainContent />
+                    <TrayClientProvider>
+                      <MainContent />
+                    </TrayClientProvider>
                   </AuthContextProvider>
                 </ConfigurationContextProvider>
               }
